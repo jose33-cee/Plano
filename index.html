@@ -61,6 +61,14 @@ td.status.done{background:#dcfce7;color:#137647}td.status.notdone{background:#ff
 .cloud-card input,.cloud-card textarea{width:100%;border:1px solid #ccd8e6;border-radius:9px;padding:10px;font-size:13px}
 .cloud-actions{display:flex;gap:8px;margin:14px 0}.cloud-close{position:absolute;right:12px;top:12px;background:#edf2f7;color:#334155;box-shadow:none;padding:7px 10px}
 .cloud-message{font-size:12px;margin:8px 0;color:#087e62;min-height:16px}
+
+.perdone{background:#fff7e0!important;box-shadow:inset 0 0 0 2px #f5c542}
+.period-hint{background:#eefaf8;border:1px solid #cdeee9;border-radius:10px;padding:9px 12px}
+.dash-table td.left{text-align:left}.dash-table .ok{color:#137647;font-weight:800}.dash-table .no{color:#b93838;font-weight:700}.dash-table small{display:block;color:#718096;font-size:10px;font-weight:400}
+.dash-table th.grp{background:#dce9f8}.dash-table tr.totalrow td{background:#f1f6fc;font-weight:800}
+.person-panel summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#164a78;margin:-2px 0 10px;list-style:none}.person-panel summary::-webkit-details-marker{display:none}.person-panel summary span{font-size:12px;color:#52657d;font-weight:700}
+.dash-table{min-width:0}.dash-table tr.grouprow td{background:#e6f0fb;text-align:left;font-weight:800;color:#29415f}.dash-table td.left{font-weight:700}
+.filter-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px;color:#52657d}.filter-bar select{padding:7px 9px;border:1px solid #d7e1ee;border-radius:9px;background:#fff}
 </style>
 </head>
 <body>
@@ -78,15 +86,17 @@ td.status.done{background:#dcfce7;color:#137647}td.status.notdone{background:#ff
 <main>
 <section id="home">
  <div class="hero-period">
-  <div><div class="eyebrow">RINGKASAN KINERJA</div><h2>Progres Rekapan Semua Nama</h2><p>Pantau penyelesaian kebersihan dan update planogram berdasarkan periode.</p></div>
-  <div class="period-box"><label>Mulai <input type="date" id="periodStart"></label><label>Sampai <input type="date" id="periodEnd"></label><button onclick="renderDashboard()">Terapkan</button></div>
+  <div><div class="eyebrow">REKAPAN BULANAN</div><h2>Rekap Kebersihan & Planogram</h2><p>Kebersihan: Periode 1 (tanggal 1–15) dan Periode 2 (16–akhir bulan). Planogram: 1 periode sebulan penuh. Setiap pekerjaan cukup dikerjakan 1 kali per periode.</p></div>
+  <div class="period-box"><label>Bulan <input type="month" id="monthPick" onchange="renderMonth()"></label><button onclick="exportMonthCSV()">Export CSV Bulan</button></div>
  </div>
- <div class="dashboard-cards" id="periodCards"></div>
- <div class="dash-panel"><div class="panel-title">Rekapan per Nama</div><div class="dash-table-wrap"><table class="dash-table" id="peopleSummary"></table></div></div>
- <div class="dash-panel"><div class="panel-title">Progres Harian Periode</div><div id="dailyProgress" class="daily-progress"></div></div>
+ <div class="dashboard-cards" id="monthCards"></div>
+ <div class="dash-panel"><div class="panel-title">Rekapan per Nama</div><div class="dash-table-wrap"><table class="dash-table" id="monthSummary"></table></div></div>
+ <div class="panel-title" style="margin:18px 2px 8px">Laporan per Nama (sub pekerjaan)</div>
+ <div id="monthPeople"></div>
 </section>
 <section id="clean" class="hidden">
  <p class="info">Isi kolom pekerjaan dan pilih status <b>Sudah</b> atau <b>Belum</b> untuk masing-masing nama. Geser tabel ke samping untuk melihat semua nama.</p>
+ <p class="info period-hint" data-tab="clean"></p>
  <div class="summary" id="summaryClean"></div>
  <div class="sheet-wrap"><table id="cleanTable"></table></div>
  <div class="actions">
@@ -96,6 +106,7 @@ td.status.done{background:#dcfce7;color:#137647}td.status.notdone{background:#ff
 </section>
 <section id="plan" class="hidden">
  <p class="info">Catat pemeriksaan atau update planogram per nama. Status pekerjaan dapat dipilih Sudah atau Belum.</p>
+ <p class="info period-hint" data-tab="plan"></p>
  <div class="summary" id="summaryPlan"></div>
  <div class="sheet-wrap"><table id="planTable"></table></div>
  <div class="actions">
@@ -146,8 +157,7 @@ document.getElementById('tanggal').value=state.date;
   }
  });
 })();
-document.getElementById('periodStart').value=state.date.slice(0,7)+'-01';
-document.getElementById('periodEnd').value=state.date;
+document.getElementById('monthPick').value=state.date.slice(0,7);
 function key(tab,row,person){return state.date+'_'+tab+'_'+row+'_'+person}
 function getVal(tab,r,p){return state.values[key(tab,r,p)]||{task:state[tab][r].task,status:'Belum'}}
 function save(){state.date=document.getElementById('tanggal').value;saveSilent();render();showCloudMessage(cloudConfig?'Menyimpan perubahan ke database online…':'Tersimpan di perangkat ini. Hubungkan database agar semua orang berbagi data.');}
@@ -174,7 +184,7 @@ async function connectCloud(){
   const res=await fetch(url+'/rest/v1/monitoring_shared?id=eq.main&select=id,data',{headers:{apikey:key,Authorization:'Bearer '+key}});
   if(!res.ok)throw new Error(await res.text());
   const rows=await res.json();
-  if(rows.length){state=rows[0].data;localStorage.setItem(KEY,JSON.stringify(state));lastRemoteJSON=JSON.stringify(state);document.getElementById('tanggal').value=state.date||new Date().toISOString().slice(0,10);render();renderDashboard();showCloudMessage('Terhubung! Data bersama berhasil dimuat.');}
+  if(rows.length){state=rows[0].data;localStorage.setItem(KEY,JSON.stringify(state));lastRemoteJSON=JSON.stringify(state);document.getElementById('tanggal').value=state.date||new Date().toISOString().slice(0,10);render();showCloudMessage('Terhubung! Data bersama berhasil dimuat.');}
   else{await pushCloud();showCloudMessage('Terhubung! Data awal berhasil dibuat.');}
   setTimeout(closeCloud,1300);
  }catch(err){showCloudMessage('Gagal terhubung: '+(err.message||'Periksa URL, key, tabel, dan kebijakan SQL.'));cloudConfig=null;localStorage.removeItem(CLOUD_KEY);}
@@ -204,7 +214,7 @@ async function pullCloud(){
    if(remoteJSON!==lastRemoteJSON){
     state=rows[0].data;lastRemoteJSON=remoteJSON;localStorage.setItem(KEY,remoteJSON);
     document.getElementById('tanggal').value=state.date||'';
-    render();renderDashboard();showCloudMessage('Data terbaru dari anggota lain dimuat.');
+    render();showCloudMessage('Data terbaru dari anggota lain dimuat.');
    }
   }
  }catch(e){}
@@ -213,19 +223,19 @@ async function pullCloud(){
 function showTab(t){
  ['home','clean','plan'].forEach(x=>document.getElementById(x).classList.toggle('hidden',x!==t));
  ['Home','Clean','Plan'].forEach(x=>document.getElementById('tab'+x).classList.toggle('active',x.toLowerCase()===t));
- if(t==='home')renderDashboard();
+ if(t==='home')renderMonth();
 }
 function renderTable(tab){
- const rows=state[tab], el=document.getElementById(tab+'Table');let out='<thead><tr><th class="section" rowspan="2">JENIS PEKERJAAN</th>';
+ const rows=state[tab], el=document.getElementById(tab+'Table'), per=periodDates(state.date,tab);let out='<thead><tr><th class="section" rowspan="2">JENIS PEKERJAAN</th>';
  state.people.forEach((p,i)=>out+=`<th class="person" colspan="3"><input class="name-input" value="${esc(p)}" onchange="renamePerson(${i},this.value)"></th>`);
  out+='</tr><tr>';state.people.forEach(()=>out+='<th>Uraian</th><th>Sudah</th><th>Belum</th>');out+='</tr></thead><tbody>';
  rows.forEach((row,r)=>{
   out+='<tr><td class="label"><input class="cell-input" value="'+esc(row.group)+'" onchange="state.'+tab+'['+r+'].group=this.value;saveSilent()"></td>';
   state.people.forEach((p,i)=>{
-   const v=getVal(tab,r,i), cell=key(tab,r,i);
+   const v=getVal(tab,r,i), cell=key(tab,r,i), od=v.status!=='Sudah'?doneDate(per,tab,r,i,state.date):null;
    out+=`<td class="subrow"><input class="cell-input" value="${esc(v.task)}" onchange="setTask('${tab}',${r},${i},this.value)"></td>`;
    out+=`<td class="status ${v.status==='Sudah'?'done':''}"><select aria-label="Status sudah" onchange="setStatus('${tab}',${r},${i},this.value)"><option value="Sudah" ${v.status==='Sudah'?'selected':''}>✓</option><option value="Belum" ${v.status==='Belum'?'selected':''}>-</option></select></td>`;
-   out+=`<td class="status ${v.status==='Belum'?'notdone':''}"><select aria-label="Status belum" onchange="setStatus('${tab}',${r},${i},this.value)"><option value="Belum" ${v.status==='Belum'?'selected':''}>✓</option><option value="Sudah" ${v.status==='Sudah'?'selected':''}>-</option></select></td>`;
+   out+=`<td class="status ${v.status==='Belum'?'notdone':''} ${od?'perdone':''}" ${od?'title="Sudah dikerjakan tgl '+od+' (periode ini)"':''}><select aria-label="Status belum" onchange="setStatus('${tab}',${r},${i},this.value)"><option value="Belum" ${v.status==='Belum'?'selected':''}>✓</option><option value="Sudah" ${v.status==='Sudah'?'selected':''}>-</option></select></td>`;
   });out+='</tr>';
  });out+='</tbody>';el.innerHTML=out;
 }
@@ -233,7 +243,7 @@ function renderSummary(tab){
  let total=0,done=0;state[tab].forEach((r,i)=>state.people.forEach((p,j)=>{total++;if(getVal(tab,i,j).status==='Sudah')done++}));
  document.getElementById(tab==='clean'?'summaryClean':'summaryPlan').innerHTML=`<div class="badge"><b>${done}</b> Sudah</div><div class="badge"><b>${total-done}</b> Belum</div><div class="badge"><b>${total?Math.round(done/total*100):0}%</b> Pencapaian</div>`;
 }
-function render(){renderTable('clean');renderTable('plan');renderSummary('clean');renderSummary('plan')}
+function render(){renderTable('clean');renderTable('plan');renderSummary('clean');renderSummary('plan');renderPeriodHint();renderMonth()}
 function setTask(t,r,p,v){let x=getVal(t,r,p);x.task=v;state.values[key(t,r,p)]=x;saveSilent()}
 function setStatus(t,r,p,v){let x=getVal(t,r,p);x.status=v;state.values[key(t,r,p)]=x;saveSilent();render()}
 function renamePerson(i,v){state.people[i]=v.trim()||'NAMA';saveSilent();render()}
@@ -246,49 +256,79 @@ function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();
 function exportCSV(){let lines=[['Tanggal',state.date],['Jenis','Nama','Uraian','Status']];['clean','plan'].forEach(t=>state[t].forEach((r,i)=>state.people.forEach((p,j)=>{let v=getVal(t,i,j);lines.push([t==='clean'?'Kebersihan':'Planogram',p,r.group+' - '+v.task,v.status])})));let csv=lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='monitoring-'+state.date+'.csv';a.click();URL.revokeObjectURL(a.href)}
 function resetData(){if(confirm('Reset data lokal di perangkat ini? Untuk menghapus data bersama, lakukan melalui pengelola database.')){localStorage.removeItem(KEY);location.reload()}}
 
-function dateRange(){
- const s=document.getElementById('periodStart').value,e=document.getElementById('periodEnd').value;
- if(!s||!e||s>e)return [];
- const out=[];let d=new Date(s+'T00:00:00'),last=new Date(e+'T00:00:00');
- while(d<=last&&out.length<370){out.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1)}
- return out;
-}
 function periodVal(date,tab,r,p){return state.values[date+'_'+tab+'_'+r+'_'+p]||null}
-function renderDashboard(){
- const dates=dateRange();if(!dates.length){document.getElementById('periodCards').innerHTML='<div class="kpi">Rentang tanggal tidak valid.</div>';return}
- let total=0,done=0,cleanTotal=0,cleanDone=0,planTotal=0,planDone=0;
- const peopleRows=state.people.map((name,p)=>{
-  let ct=0,cd=0,pt=0,pd=0;
-  dates.forEach(d=>{
-   state.clean.forEach((r,i)=>{ct++;const v=periodVal(d,'clean',i,p);if(v&&v.status==='Sudah')cd++});
-   state.plan.forEach((r,i)=>{pt++;const v=periodVal(d,'plan',i,p);if(v&&v.status==='Sudah')pd++});
-  });
-  cleanTotal+=ct;cleanDone+=cd;planTotal+=pt;planDone+=pd;total+=ct+pt;done+=cd+pd;
-  const pct=(ct+pt)?Math.round((cd+pd)/(ct+pt)*100):0;
-  return `<tr><td>${esc(name)}</td><td>${cd}/${ct}</td><td>${pd}/${pt}</td><td><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div></td><td><b>${pct}%</b></td></tr>`;
+const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+function pad2(n){return String(n).padStart(2,'0')}
+function monthDates(ym){const [y,m]=ym.split('-').map(Number),last=new Date(y,m,0).getDate(),a=[],b=[];for(let d=1;d<=last;d++)(d<=15?a:b).push(ym+'-'+pad2(d));return [a,b]}
+function periodsFor(tab,ym){const m=monthDates(ym);return tab==='plan'?[m[0].concat(m[1])]:m}
+function periodDates(date,tab){if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return [];const m=monthDates(date.slice(0,7));return tab==='plan'?m[0].concat(m[1]):m[+date.slice(8,10)<=15?0:1]}
+function periodLabel(ym,i){const [y,m]=ym.split('-').map(Number),last=new Date(y,m,0).getDate();return (i===0?'1–15':'16–'+last)+' '+BLN[m-1]+' '+y}
+function monthLabel(ym){const [y,m]=ym.split('-').map(Number);return BLN[m-1]+' '+y}
+function doneDate(dates,tab,r,p,skip){for(const d of dates){if(d===skip)continue;const v=periodVal(d,tab,r,p);if(v&&v.status==='Sudah')return d}return null}
+function renderPeriodHint(){
+ document.querySelectorAll('.period-hint').forEach(e=>{
+  const tab=e.dataset.tab;let t='';
+  if(periodDates(state.date,tab).length){
+   const ym=state.date.slice(0,7);
+   if(tab==='plan')t='<b>Periode Planogram: 1 bulan penuh ('+monthLabel(ym)+').</b> Satu pekerjaan planogram cukup dikerjakan 1 kali dalam sebulan. Kotak kuning = sudah dikerjakan di tanggal lain bulan ini.';
+   else{const pi=+state.date.slice(8,10)<=15?0:1;t='<b>Periode aktif: Periode '+(pi+1)+' ('+periodLabel(ym,pi)+').</b> Satu pekerjaan kebersihan cukup dikerjakan 1 kali per periode. Kotak kuning = sudah dikerjakan di tanggal lain pada periode ini.'}
+  }
+  e.innerHTML=t;
  });
- const pct=total?Math.round(done/total*100):0;
- document.getElementById('periodCards').innerHTML=
- `<div class="kpi"><span>Total progres</span><strong>${pct}%</strong><small>${done} dari ${total} item selesai</small></div>
- <div class="kpi"><span>Kebersihan selesai</span><strong>${cleanDone}</strong><small>dari ${cleanTotal} item periode</small></div>
- <div class="kpi"><span>Planogram selesai</span><strong>${planDone}</strong><small>dari ${planTotal} item periode</small></div>
- <div class="kpi"><span>Jumlah nama</span><strong>${state.people.length}</strong><small>${dates.length} hari dipilih</small></div>`;
- document.getElementById('peopleSummary').innerHTML='<thead><tr><th>Nama</th><th>Kebersihan</th><th>Planogram</th><th>Progres</th><th>%</th></tr></thead><tbody>'+peopleRows.join('')+'</tbody>';
- const daily=dates.map(d=>{
-  let n=0,ok=0;
-  state.people.forEach((p,j)=>{
-   state.clean.forEach((r,i)=>{n++;const v=periodVal(d,'clean',i,j);if(v&&v.status==='Sudah')ok++});
-   state.plan.forEach((r,i)=>{n++;const v=periodVal(d,'plan',i,j);if(v&&v.status==='Sudah')ok++});
-  });
-  const q=n?Math.round(ok/n*100):0;
-  return `<div class="day-row"><span>${d}</span><div class="progress-track"><div class="progress-fill" style="width:${q}%"></div></div><b>${q}%</b></div>`;
- });
- document.getElementById('dailyProgress').innerHTML=daily.join('');
 }
-render();renderDashboard();
+function renderMonth(){
+ const mp=document.getElementById('monthPick');let ym=mp.value;
+ if(!ym){ym=(state.date||new Date().toISOString().slice(0,10)).slice(0,7);mp.value=ym}
+ const ps={clean:periodsFor('clean',ym),plan:periodsFor('plan',ym)};
+ const calc=(p,tab,pi)=>{let d=0;state[tab].forEach((r,i)=>{if(doneDate(ps[tab][pi],tab,i,p))d++});return [d,state[tab].length]};
+ const cd=[0,0],ct=[0,0];let pD=0,pT=0;
+ const rows=[],panels=[];
+ const cell=(tab,r,p,pi,span)=>{const row=state[tab][r],d=doneDate(ps[tab][pi],tab,r,p),cs=span?' colspan="2"':'';if(!d)return `<td${cs}><span class="no">Belum</span></td>`;const v=periodVal(d,tab,r,p)||{};return `<td${cs}><span class="ok">✓ ${d.slice(8)}/${d.slice(5,7)}</span><small>${esc(v.task||row.task)}</small></td>`};
+ const section=(tab,p)=>{
+  const groups=new Map();state[tab].forEach((row,r)=>{if(!groups.has(row.group))groups.set(row.group,[]);groups.get(row.group).push(r)});
+  let out='';
+  groups.forEach((list,g)=>{
+   out+=`<tr class="grouprow"><td colspan="3">${esc(g)}</td></tr>`;
+   list.forEach(r=>{out+=`<tr><td class="left">${esc(state[tab][r].task)}</td>${tab==='plan'?cell(tab,r,p,0,true):cell(tab,r,p,0)+cell(tab,r,p,1)}</tr>`});
+  });
+  return out;
+ };
+ state.people.forEach((name,p)=>{
+  let cells='',sd=0,st=0;
+  [0,1].forEach(pi=>{const [d,t]=calc(p,'clean',pi);cells+=`<td>${d}/${t}</td>`;sd+=d;st+=t;cd[pi]+=d;ct[pi]+=t});
+  {const [d,t]=calc(p,'plan',0);cells+=`<td>${d}/${t}</td>`;sd+=d;st+=t;pD+=d;pT+=t}
+  const pct=st?Math.round(sd/st*100):0;
+  rows.push(`<tr><td>${esc(name)}</td>${cells}<td>${sd}/${st}</td><td><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div></td><td><b>${pct}%</b></td></tr>`);
+  panels.push(`<details class="dash-panel person-panel" open><summary><b>${esc(name)}</b><span>${sd}/${st} pekerjaan • ${pct}%</span></summary>
+   <div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>Sub pekerjaan</th><th>Periode 1<small>${periodLabel(ym,0)}</small></th><th>Periode 2<small>${periodLabel(ym,1)}</small></th></tr></thead><tbody>
+   <tr class="grouprow"><td colspan="3">KEBERSIHAN (2 periode)</td></tr>${section('clean',p)}
+   <tr class="grouprow"><td colspan="3">PLANOGRAM (sebulan penuh • ${monthLabel(ym)})</td></tr>${section('plan',p)}
+   </tbody></table></div></details>`);
+ });
+ const allD=cd[0]+cd[1]+pD,allT=ct[0]+ct[1]+pT,pc=(d,t)=>t?Math.round(d/t*100):0;
+ document.getElementById('monthCards').innerHTML=
+ `<div class="kpi"><span>Kebersihan Periode 1</span><strong>${pc(cd[0],ct[0])}%</strong><small>${cd[0]} dari ${ct[0]} • ${periodLabel(ym,0)}</small></div>
+  <div class="kpi"><span>Kebersihan Periode 2</span><strong>${pc(cd[1],ct[1])}%</strong><small>${cd[1]} dari ${ct[1]} • ${periodLabel(ym,1)}</small></div>
+  <div class="kpi"><span>Planogram (1 bulan)</span><strong>${pc(pD,pT)}%</strong><small>${pD} dari ${pT} • ${monthLabel(ym)}</small></div>
+  <div class="kpi"><span>Total bulan</span><strong>${pc(allD,allT)}%</strong><small>${allD} dari ${allT} pekerjaan • ${state.people.length} nama</small></div>`;
+ document.getElementById('monthSummary').innerHTML='<thead><tr><th rowspan="2">Nama</th><th colspan="2" class="grp">Kebersihan</th><th class="grp">Planogram</th><th rowspan="2">Total</th><th rowspan="2">Progres</th><th rowspan="2">%</th></tr><tr><th>P1</th><th>P2</th><th>Sebulan</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
+ const open=new Set([...document.querySelectorAll('#monthPeople details:not([open])')].map(e=>e.dataset.n));
+ document.getElementById('monthPeople').innerHTML=panels.join('');
+ document.querySelectorAll('#monthPeople details').forEach((e,i)=>{e.dataset.n=state.people[i];if(open.has(state.people[i]))e.removeAttribute('open')});
+}
+function exportMonthCSV(){
+ const ym=document.getElementById('monthPick').value||state.date.slice(0,7);
+ const lines=[['Bulan',ym],['Jenis','Nama','Pekerjaan','Periode','Status','Tanggal dikerjakan','Uraian']];
+ ['clean','plan'].forEach(tab=>{const pr=periodsFor(tab,ym);state[tab].forEach((row,r)=>state.people.forEach((name,p)=>pr.forEach((dates,pi)=>{
+  const d=doneDate(dates,tab,r,p),v=d?(periodVal(d,tab,r,p)||{}):{};
+  const label=tab==='plan'?'Sebulan ('+monthLabel(ym)+')':'Periode '+(pi+1)+' ('+periodLabel(ym,pi)+')';
+  lines.push([tab==='clean'?'Kebersihan':'Planogram',name,row.group,label,d?'Sudah':'Belum',d||'',d?(v.task||row.task):'']);
+ })))});
+ const csv=lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='rekap-bulanan-'+ym+'.csv';a.click();URL.revokeObjectURL(a.href);
+}
+render();
 if(cloudConfig){showCloudMessage('Menghubungkan database online…');pullCloud();setInterval(pullCloud,8000);}
 </script>
 </body>
 </html>
-
-
