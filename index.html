@@ -116,6 +116,7 @@ td.status.done{background:#dcfce7;color:#137647}td.status.notdone{background:#ff
 </section>
 <div class="actions">
  <button onclick="exportCSV()">Export CSV</button>
+ <button class="secondary" id="notifBtn" onclick="toggleNotif()">🔔 Notifikasi</button>
  <button class="secondary" onclick="backup()">Backup data</button>
  <button class="secondary" onclick="document.getElementById('restoreFile').click()">Buka backup</button>
  <button class="danger" onclick="resetData()">Reset data</button>
@@ -244,8 +245,8 @@ function renderSummary(tab){
  document.getElementById(tab==='clean'?'summaryClean':'summaryPlan').innerHTML=`<div class="badge"><b>${done}</b> Sudah</div><div class="badge"><b>${total-done}</b> Belum</div><div class="badge"><b>${total?Math.round(done/total*100):0}%</b> Pencapaian</div>`;
 }
 function render(){renderTable('clean');renderTable('plan');renderSummary('clean');renderSummary('plan');renderPeriodHint();renderMonth()}
-function setTask(t,r,p,v){let x=getVal(t,r,p);x.task=v;state.values[key(t,r,p)]=x;saveSilent()}
-function setStatus(t,r,p,v){let x=getVal(t,r,p);x.status=v;state.values[key(t,r,p)]=x;saveSilent();render()}
+function setTask(t,r,p,v){let x=getVal(t,r,p);x.task=v;state.values[key(t,r,p)]=x;saveSilent();queueNotif(t,r,p,'uraian',v)}
+function setStatus(t,r,p,v){let x=getVal(t,r,p);x.status=v;state.values[key(t,r,p)]=x;saveSilent();render();queueNotif(t,r,p,'status',v)}
 function renamePerson(i,v){state.people[i]=v.trim()||'NAMA';saveSilent();render()}
 function addPerson(){let n=prompt('Masukkan nama karyawan:');if(n&&n.trim()){state.people.push(n.trim().toUpperCase());saveSilent();render()}}
 function addCleanRow(){let g=prompt('Nama kategori pekerjaan:','KEBERSIHAN LAIN-LAIN');if(g){let t=prompt('Uraian pekerjaan:','Area');if(t){state.clean.push({group:g.toUpperCase(),task:t});saveSilent();render()}}}
@@ -327,6 +328,41 @@ function exportMonthCSV(){
  const csv=lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='rekap-bulanan-'+ym+'.csv';a.click();URL.revokeObjectURL(a.href);
 }
+/* ===== NOTIFIKASI KE HP PEMBUAT (via ntfy.sh) =====
+   1) Install aplikasi "ntfy" di HP pembuat (Play Store / App Store)
+   2) Di aplikasi, pilih "Subscribe to topic" lalu isi persis dengan NOTIF_TOPIC di bawah
+   3) Setiap ada yang mengisi, notifikasi masuk ke HP. Ganti NOTIF_TOPIC dengan kode acak sendiri jika perlu. */
+const NOTIF_TOPIC='plano-f7tc2121s93ru3';
+let notifQueue=[],notifTimer=null;
+function notifOn(){try{return localStorage.getItem('plano_notif_off')!=='1'}catch(e){return true}}
+function updateNotifBtn(){const b=document.getElementById('notifBtn');if(b)b.textContent=notifOn()?'🔔 Notifikasi: Aktif':'🔕 Notifikasi: Mati'}
+function toggleNotif(){
+ try{localStorage.setItem('plano_notif_off',notifOn()?'1':'0')}catch(e){}
+ updateNotifBtn();
+ if(notifOn())sendNotif('Notifikasi aktif','Tes: notifikasi Monitoring Kebersihan & Planogram berfungsi.');
+ else alert('Notifikasi dimatikan di perangkat ini (misalnya HP pembuat, agar tidak menerima notifikasi dari isian sendiri).');
+}
+function sendNotif(title,msg){
+ if(!NOTIF_TOPIC)return;
+ try{fetch('https://ntfy.sh/'+encodeURIComponent(NOTIF_TOPIC)+'?title='+encodeURIComponent(title)+'&tags=bell',{method:'POST',body:msg}).catch(()=>{})}catch(e){}
+}
+function queueNotif(t,r,p,kind,v){
+ if(!notifOn()||!NOTIF_TOPIC)return;
+ const row=state[t][r]||{},nm=state.people[p]||'?',d=(state.date||'').split('-').reverse().join('/');
+ const jenis=t==='clean'?'Kebersihan':'Planogram';
+ const what=kind==='status'?(v==='Sudah'?'✓ Sudah':'↩ Belum'):'✎ uraian: '+v;
+ notifQueue.push(nm+' • '+jenis+' • '+row.group+' / '+row.task+' → '+what+' ('+d+')');
+ clearTimeout(notifTimer);
+ notifTimer=setTimeout(flushNotif,8000);
+}
+function flushNotif(){
+ if(!notifQueue.length)return;
+ const list=notifQueue.splice(0),shown=list.slice(0,15);
+ if(list.length>15)shown.push('… dan '+(list.length-15)+' isian lain');
+ sendNotif(list.length===1?'Ada isian baru':list.length+' isian baru',shown.join('\n'));
+}
+window.addEventListener('pagehide',flushNotif);
+updateNotifBtn();
 render();
 if(cloudConfig){showCloudMessage('Menghubungkan database online…');pullCloud();setInterval(pullCloud,8000);}
 </script>
