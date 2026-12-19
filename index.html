@@ -116,7 +116,6 @@ td.status.done{background:#dcfce7;color:#137647}td.status.notdone{background:#ff
 </section>
 <div class="actions">
  <button onclick="exportCSV()">Export CSV</button>
- <button class="secondary" id="notifBtn" onclick="toggleNotif()">🔔 Notifikasi</button>
  <button class="secondary" onclick="backup()">Backup data</button>
  <button class="secondary" onclick="document.getElementById('restoreFile').click()">Buka backup</button>
  <button class="danger" onclick="resetData()">Reset data</button>
@@ -138,7 +137,8 @@ td.status.done{background:#dcfce7;color:#137647}td.status.notdone{background:#ff
 <script>
 const KEY='monitor_kebersihan_planogram_v2';
 const CLOUD_KEY='monitor_supabase_config_v1';
-let cloudConfig=JSON.parse(localStorage.getItem(CLOUD_KEY)||'null');
+const DEFAULT_CLOUD={url:'https://dkzivnkknkranyrtlsvv.supabase.co',key:'sb_publishable_x8bKUcSFuDiewWaIm2eh3w_XZMzHRC_'};
+let cloudConfig=DEFAULT_CLOUD;
 let cloudTimer=null, syncing=false, lastRemoteJSON='';
 let state=JSON.parse(localStorage.getItem(KEY)||'null')||{
  date:new Date().toISOString().slice(0,10),
@@ -236,135 +236,5 @@ function renderTable(tab){
    const v=getVal(tab,r,i), cell=key(tab,r,i), od=v.status!=='Sudah'?doneDate(per,tab,r,i,state.date):null;
    out+=`<td class="subrow"><input class="cell-input" value="${esc(v.task)}" onchange="setTask('${tab}',${r},${i},this.value)"></td>`;
    out+=`<td class="status ${v.status==='Sudah'?'done':''}"><select aria-label="Status sudah" onchange="setStatus('${tab}',${r},${i},this.value)"><option value="Sudah" ${v.status==='Sudah'?'selected':''}>✓</option><option value="Belum" ${v.status==='Belum'?'selected':''}>-</option></select></td>`;
-   out+=`<td class="status ${v.status==='Belum'?'notdone':''} ${od?'perdone':''}" ${od?'title="Sudah dikerjakan tgl '+od+' (periode ini)"':''}><select aria-label="Status belum" onchange="setStatus('${tab}',${r},${i},this.value)"><option value="Belum" ${v.status==='Belum'?'selected':''}>✓</option><option value="Sudah" ${v.status==='Sudah'?'selected':''}>-</option></select></td>`;
-  });out+='</tr>';
- });out+='</tbody>';el.innerHTML=out;
-}
-function renderSummary(tab){
- let total=0,done=0;state[tab].forEach((r,i)=>state.people.forEach((p,j)=>{total++;if(getVal(tab,i,j).status==='Sudah')done++}));
- document.getElementById(tab==='clean'?'summaryClean':'summaryPlan').innerHTML=`<div class="badge"><b>${done}</b> Sudah</div><div class="badge"><b>${total-done}</b> Belum</div><div class="badge"><b>${total?Math.round(done/total*100):0}%</b> Pencapaian</div>`;
-}
-function render(){renderTable('clean');renderTable('plan');renderSummary('clean');renderSummary('plan');renderPeriodHint();renderMonth()}
-function setTask(t,r,p,v){let x=getVal(t,r,p);x.task=v;state.values[key(t,r,p)]=x;saveSilent();queueNotif(t,r,p,'uraian',v)}
-function setStatus(t,r,p,v){let x=getVal(t,r,p);x.status=v;state.values[key(t,r,p)]=x;saveSilent();render();queueNotif(t,r,p,'status',v)}
-function renamePerson(i,v){state.people[i]=v.trim()||'NAMA';saveSilent();render()}
-function addPerson(){let n=prompt('Masukkan nama karyawan:');if(n&&n.trim()){state.people.push(n.trim().toUpperCase());saveSilent();render()}}
-function addCleanRow(){let g=prompt('Nama kategori pekerjaan:','KEBERSIHAN LAIN-LAIN');if(g){let t=prompt('Uraian pekerjaan:','Area');if(t){state.clean.push({group:g.toUpperCase(),task:t});saveSilent();render()}}}
-function addPlanRow(){let g=prompt('Kategori planogram:','UPDATE PLANOGRAM');if(g){let t=prompt('Area / rak planogram:','Area / Rak');if(t){state.plan.push({group:g.toUpperCase(),task:t});saveSilent();render()}}}
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function backup(){let a=document.createElement('a'),b=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});a.href=URL.createObjectURL(b);a.download='backup-monitoring-'+state.date+'.json';a.click();URL.revokeObjectURL(a.href)}
-function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{state=JSON.parse(r.result);document.getElementById('tanggal').value=state.date||'';saveSilent();render();alert('Backup berhasil dibuka')}catch{alert('File backup tidak valid')}};r.readAsText(f)}
-function exportCSV(){let lines=[['Tanggal',state.date],['Jenis','Nama','Uraian','Status']];['clean','plan'].forEach(t=>state[t].forEach((r,i)=>state.people.forEach((p,j)=>{let v=getVal(t,i,j);lines.push([t==='clean'?'Kebersihan':'Planogram',p,r.group+' - '+v.task,v.status])})));let csv=lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='monitoring-'+state.date+'.csv';a.click();URL.revokeObjectURL(a.href)}
-function resetData(){if(confirm('Reset data lokal di perangkat ini? Untuk menghapus data bersama, lakukan melalui pengelola database.')){localStorage.removeItem(KEY);location.reload()}}
-
-function periodVal(date,tab,r,p){return state.values[date+'_'+tab+'_'+r+'_'+p]||null}
-const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-function pad2(n){return String(n).padStart(2,'0')}
-function monthDates(ym){const [y,m]=ym.split('-').map(Number),last=new Date(y,m,0).getDate(),a=[],b=[];for(let d=1;d<=last;d++)(d<=15?a:b).push(ym+'-'+pad2(d));return [a,b]}
-function periodsFor(tab,ym){const m=monthDates(ym);return tab==='plan'?[m[0].concat(m[1])]:m}
-function periodDates(date,tab){if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return [];const m=monthDates(date.slice(0,7));return tab==='plan'?m[0].concat(m[1]):m[+date.slice(8,10)<=15?0:1]}
-function periodLabel(ym,i){const [y,m]=ym.split('-').map(Number),last=new Date(y,m,0).getDate();return (i===0?'1–15':'16–'+last)+' '+BLN[m-1]+' '+y}
-function monthLabel(ym){const [y,m]=ym.split('-').map(Number);return BLN[m-1]+' '+y}
-function doneDate(dates,tab,r,p,skip){for(const d of dates){if(d===skip)continue;const v=periodVal(d,tab,r,p);if(v&&v.status==='Sudah')return d}return null}
-function renderPeriodHint(){
- document.querySelectorAll('.period-hint').forEach(e=>{
-  const tab=e.dataset.tab;let t='';
-  if(periodDates(state.date,tab).length){
-   const ym=state.date.slice(0,7);
-   if(tab==='plan')t='<b>Periode Planogram: 1 bulan penuh ('+monthLabel(ym)+').</b> Satu pekerjaan planogram cukup dikerjakan 1 kali dalam sebulan. Kotak kuning = sudah dikerjakan di tanggal lain bulan ini.';
-   else{const pi=+state.date.slice(8,10)<=15?0:1;t='<b>Periode aktif: Periode '+(pi+1)+' ('+periodLabel(ym,pi)+').</b> Satu pekerjaan kebersihan cukup dikerjakan 1 kali per periode. Kotak kuning = sudah dikerjakan di tanggal lain pada periode ini.'}
-  }
-  e.innerHTML=t;
- });
-}
-function renderMonth(){
- const mp=document.getElementById('monthPick');let ym=mp.value;
- if(!ym){ym=(state.date||new Date().toISOString().slice(0,10)).slice(0,7);mp.value=ym}
- const ps={clean:periodsFor('clean',ym),plan:periodsFor('plan',ym)};
- const calc=(p,tab,pi)=>{let d=0;state[tab].forEach((r,i)=>{if(doneDate(ps[tab][pi],tab,i,p))d++});return [d,state[tab].length]};
- const cd=[0,0],ct=[0,0];let pD=0,pT=0;
- const rows=[],panels=[];
- const cell=(tab,r,p,pi,span)=>{const row=state[tab][r],d=doneDate(ps[tab][pi],tab,r,p),cs=span?' colspan="2"':'';if(!d)return `<td${cs}><span class="no">Belum</span></td>`;const v=periodVal(d,tab,r,p)||{};return `<td${cs}><span class="ok">✓ ${d.slice(8)}/${d.slice(5,7)}</span><small>${esc(v.task||row.task)}</small></td>`};
- const section=(tab,p)=>{
-  const groups=new Map();state[tab].forEach((row,r)=>{if(!groups.has(row.group))groups.set(row.group,[]);groups.get(row.group).push(r)});
-  let out='';
-  groups.forEach((list,g)=>{
-   out+=`<tr class="grouprow"><td colspan="3">${esc(g)}</td></tr>`;
-   list.forEach(r=>{out+=`<tr><td class="left">${esc(state[tab][r].task)}</td>${tab==='plan'?cell(tab,r,p,0,true):cell(tab,r,p,0)+cell(tab,r,p,1)}</tr>`});
-  });
-  return out;
- };
- state.people.forEach((name,p)=>{
-  let cells='',sd=0,st=0;
-  [0,1].forEach(pi=>{const [d,t]=calc(p,'clean',pi);cells+=`<td>${d}/${t}</td>`;sd+=d;st+=t;cd[pi]+=d;ct[pi]+=t});
-  {const [d,t]=calc(p,'plan',0);cells+=`<td>${d}/${t}</td>`;sd+=d;st+=t;pD+=d;pT+=t}
-  const pct=st?Math.round(sd/st*100):0;
-  rows.push(`<tr><td>${esc(name)}</td>${cells}<td>${sd}/${st}</td><td><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div></td><td><b>${pct}%</b></td></tr>`);
-  panels.push(`<details class="dash-panel person-panel" open><summary><b>${esc(name)}</b><span>${sd}/${st} pekerjaan • ${pct}%</span></summary>
-   <div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>Sub pekerjaan</th><th>Periode 1<small>${periodLabel(ym,0)}</small></th><th>Periode 2<small>${periodLabel(ym,1)}</small></th></tr></thead><tbody>
-   <tr class="grouprow"><td colspan="3">KEBERSIHAN (2 periode)</td></tr>${section('clean',p)}
-   <tr class="grouprow"><td colspan="3">PLANOGRAM (sebulan penuh • ${monthLabel(ym)})</td></tr>${section('plan',p)}
-   </tbody></table></div></details>`);
- });
- const allD=cd[0]+cd[1]+pD,allT=ct[0]+ct[1]+pT,pc=(d,t)=>t?Math.round(d/t*100):0;
- document.getElementById('monthCards').innerHTML=
- `<div class="kpi"><span>Kebersihan Periode 1</span><strong>${pc(cd[0],ct[0])}%</strong><small>${cd[0]} dari ${ct[0]} • ${periodLabel(ym,0)}</small></div>
-  <div class="kpi"><span>Kebersihan Periode 2</span><strong>${pc(cd[1],ct[1])}%</strong><small>${cd[1]} dari ${ct[1]} • ${periodLabel(ym,1)}</small></div>
-  <div class="kpi"><span>Planogram (1 bulan)</span><strong>${pc(pD,pT)}%</strong><small>${pD} dari ${pT} • ${monthLabel(ym)}</small></div>
-  <div class="kpi"><span>Total bulan</span><strong>${pc(allD,allT)}%</strong><small>${allD} dari ${allT} pekerjaan • ${state.people.length} nama</small></div>`;
- document.getElementById('monthSummary').innerHTML='<thead><tr><th rowspan="2">Nama</th><th colspan="2" class="grp">Kebersihan</th><th class="grp">Planogram</th><th rowspan="2">Total</th><th rowspan="2">Progres</th><th rowspan="2">%</th></tr><tr><th>P1</th><th>P2</th><th>Sebulan</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
- const open=new Set([...document.querySelectorAll('#monthPeople details:not([open])')].map(e=>e.dataset.n));
- document.getElementById('monthPeople').innerHTML=panels.join('');
- document.querySelectorAll('#monthPeople details').forEach((e,i)=>{e.dataset.n=state.people[i];if(open.has(state.people[i]))e.removeAttribute('open')});
-}
-function exportMonthCSV(){
- const ym=document.getElementById('monthPick').value||state.date.slice(0,7);
- const lines=[['Bulan',ym],['Jenis','Nama','Pekerjaan','Periode','Status','Tanggal dikerjakan','Uraian']];
- ['clean','plan'].forEach(tab=>{const pr=periodsFor(tab,ym);state[tab].forEach((row,r)=>state.people.forEach((name,p)=>pr.forEach((dates,pi)=>{
-  const d=doneDate(dates,tab,r,p),v=d?(periodVal(d,tab,r,p)||{}):{};
-  const label=tab==='plan'?'Sebulan ('+monthLabel(ym)+')':'Periode '+(pi+1)+' ('+periodLabel(ym,pi)+')';
-  lines.push([tab==='clean'?'Kebersihan':'Planogram',name,row.group,label,d?'Sudah':'Belum',d||'',d?(v.task||row.task):'']);
- })))});
- const csv=lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='rekap-bulanan-'+ym+'.csv';a.click();URL.revokeObjectURL(a.href);
-}
-/* ===== NOTIFIKASI KE HP PEMBUAT (via ntfy.sh) =====
-   1) Install aplikasi "ntfy" di HP pembuat (Play Store / App Store)
-   2) Di aplikasi, pilih "Subscribe to topic" lalu isi persis dengan NOTIF_TOPIC di bawah
-   3) Setiap ada yang mengisi, notifikasi masuk ke HP. Ganti NOTIF_TOPIC dengan kode acak sendiri jika perlu. */
-const NOTIF_TOPIC='plano-f7tc2121s93ru3';
-let notifQueue=[],notifTimer=null;
-function notifOn(){try{return localStorage.getItem('plano_notif_off')!=='1'}catch(e){return true}}
-function updateNotifBtn(){const b=document.getElementById('notifBtn');if(b)b.textContent=notifOn()?'🔔 Notifikasi: Aktif':'🔕 Notifikasi: Mati'}
-function toggleNotif(){
- try{localStorage.setItem('plano_notif_off',notifOn()?'1':'0')}catch(e){}
- updateNotifBtn();
- if(notifOn())sendNotif('Notifikasi aktif','Tes: notifikasi Monitoring Kebersihan & Planogram berfungsi.');
- else alert('Notifikasi dimatikan di perangkat ini (misalnya HP pembuat, agar tidak menerima notifikasi dari isian sendiri).');
-}
-function sendNotif(title,msg){
- if(!NOTIF_TOPIC)return;
- try{fetch('https://ntfy.sh/'+encodeURIComponent(NOTIF_TOPIC)+'?title='+encodeURIComponent(title)+'&tags=bell',{method:'POST',body:msg}).catch(()=>{})}catch(e){}
-}
-function queueNotif(t,r,p,kind,v){
- if(!notifOn()||!NOTIF_TOPIC)return;
- const row=state[t][r]||{},nm=state.people[p]||'?',d=(state.date||'').split('-').reverse().join('/');
- const jenis=t==='clean'?'Kebersihan':'Planogram';
- const what=kind==='status'?(v==='Sudah'?'✓ Sudah':'↩ Belum'):'✎ uraian: '+v;
- notifQueue.push(nm+' • '+jenis+' • '+row.group+' / '+row.task+' → '+what+' ('+d+')');
- clearTimeout(notifTimer);
- notifTimer=setTimeout(flushNotif,8000);
-}
-function flushNotif(){
- if(!notifQueue.length)return;
- const list=notifQueue.splice(0),shown=list.slice(0,15);
- if(list.length>15)shown.push('… dan '+(list.length-15)+' isian lain');
- sendNotif(list.length===1?'Ada isian baru':list.length+' isian baru',shown.join('\n'));
-}
-window.addEventListener('pagehide',flushNotif);
-updateNotifBtn();
-render();
-if(cloudConfig){showCloudMessage('Menghubungkan database online…');pullCloud();setInterval(pullCloud,8000);}
-</script>
-</body>
-</html>
+   out+=`<td class="status ${v.status==='Belum'?'notdone':''} ${od?'perdone':''}" ${od?'title="Sudah dikerjakan tgl '+od+' (periode ini)"':''}><select aria-label="Status belum" onchange="setStatus('${tab}',${r},${i},this.value)"><option
+   
